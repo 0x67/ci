@@ -100,6 +100,9 @@ jobs:
               - 'clippy.toml'
               - 'deny.toml'
               - '.github/workflows/**'
+              # read by doc includes, doctests, and snapshot tests
+              - '**/README.md'
+              - '**/snapshots/**'
 
       - name: resolve toolchain matrix (msrv, stable, nightly)
         id: toolchains
