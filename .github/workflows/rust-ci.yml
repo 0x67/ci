@@ -172,17 +172,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: cache rustup toolchain
-        if: ${{ runner.environment == 'github-hosted' }}
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.rustup/toolchains/nightly-*
-            ~/.rustup/update-hashes/nightly-*
-          key: rustup-ubuntu-latest-nightly-fmt
-          restore-keys: |
-            rustup-ubuntu-latest-
-
       # nightly rustfmt: rustfmt.toml uses unstable options (imports_granularity,
       # group_imports, ignore). Stable rustfmt silently drops them. Build/clippy/test
       # stay on stable.
@@ -209,17 +198,6 @@ jobs:
       RUSTUP_TOOLCHAIN: stable
     steps:
       - uses: actions/checkout@v7
-
-      - name: cache rustup toolchain
-        if: ${{ runner.environment == 'github-hosted' }}
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.rustup/toolchains/stable-*
-            ~/.rustup/update-hashes/stable-*
-          key: rustup-clippy-stable
-          restore-keys: |
-            rustup-clippy-
 
       - name: install toolchain
         uses: dtolnay/rust-toolchain@master
@@ -289,18 +267,9 @@ jobs:
         shell: pwsh
         run: Add-MpPreference -ExclusionPath "${{ github.workspace }}\target"
 
-      - name: cache rustup toolchain
-        if: ${{ runner.environment == 'github-hosted' }}
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.rustup/toolchains/${{ matrix.toolchain }}-*
-            ~/.rustup/update-hashes/${{ matrix.toolchain }}-*
-          key: rustup-${{ matrix.os }}-${{ matrix.toolchain }}
-          restore-keys: |
-            rustup-${{ matrix.os }}-
-
-      # Env selects but does not install; keep the install step.
+      # Env selects but does not install; keep the install step. No ~/.rustup
+      # cache: a restored older stable over the image's newer one fails the
+      # update with "detected conflict".
       - name: install toolchain
         uses: dtolnay/rust-toolchain@master
         with:
