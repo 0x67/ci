@@ -3,7 +3,9 @@ name: rust-miri
 # Reusable Miri job: runs a caller-selected slice of the test suite under the
 # Miri interpreter on nightly. One Linux job, never part of the compiler/OS
 # matrix. Callers pick packages/test targets via miri-args and keep FFI and
-# socket paths out of the selection; Miri cannot execute them.
+# socket paths out of the selection; Miri cannot execute them. Each line of
+# miri-args is one slice; one job runs them all, so the toolchain, the Miri
+# sysroot and the cache are set up once.
 #
 # advisory=true (default) sets continue-on-error so a red run annotates without
 # blocking. Promotion to blocking is a one-line caller change after the job has
@@ -18,7 +20,7 @@ on:
         default: "ubuntu-latest"
         type: string
       miri-args:
-        description: "Arguments after `cargo miri nextest run`, e.g. '-p md-events' or '-p transport_tokio -p transport_mio --test pool'."
+        description: "Arguments after `cargo miri nextest run`, e.g. '-p md-events' or '-p transport_tokio -p transport_mio --test pool'. One slice per line; each line runs as its own `cargo miri nextest run`, and miri-flags applies to every line."
         required: true
         type: string
       miri-flags:
@@ -106,5 +108,24 @@ jobs:
       - name: miri setup
         run: cargo miri setup --target x86_64-unknown-linux-gnu
 
+      # every slice runs even after one fails, as separate jobs would, and the
+      # step fails at the end naming the slices that did
       - name: cargo miri nextest
-        run: cargo miri nextest run --target x86_64-unknown-linux-gnu ${{ inputs.miri-args }}
+        shell: bash
+        env:
+          MIRI_ARGS: ${{ inputs.miri-args }}
+        run: |
+          set -uo pipefail
+          mapfile -t slices <<< "$MIRI_ARGS"
+          failed=()
+          for args in "${slices[@]}"; do
+            [[ -n "${args//[[:space:]]/}" ]] || continue
+            echo "::group::miri $args"
+            # shellcheck disable=SC2086 # each line is a list of cargo args
+            cargo miri nextest run --target x86_64-unknown-linux-gnu $args || failed+=("$args")
+            echo "::endgroup::"
+          done
+          if (( ${#failed[@]} > 0 )); then
+            printf '::error::miri failed: %s\n' "${failed[@]}"
+            exit 1
+          fi
