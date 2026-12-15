@@ -20,6 +20,7 @@ name: rust-ci
 #   public push   3 aux + 5 cells   (was 18)
 #   private PR    3 aux + 2 cells   (was 5)
 #   private push  3 aux + 3 cells   (was 8)
+# feature-sets keeps these counts: clippy and each cell run every set in turn.
 
 on:
   workflow_call:
@@ -28,6 +29,11 @@ on:
         description: "Extra args appended to cargo commands (e.g. --features foo)."
         required: false
         default: ""
+        type: string
+      feature-sets:
+        description: "JSON array of cargo arg strings, one per feature set (e.g. [\"\", \"--features foo\"], where \"\" is default features). clippy and every test cell run each set in turn inside one job. Use instead of workspace-args, not with it."
+        required: false
+        default: '[]'
         type: string
       run-ignored:
         description: "Also run cargo nextest --run-ignored ignored-only (integration tests). Stable cells only."
@@ -84,6 +90,7 @@ jobs:
       msrv: ${{ steps.toolchains.outputs.msrv }}
       stable-version: ${{ steps.toolchains.outputs.stable-version }}
       matrix: ${{ steps.toolchains.outputs.matrix }}
+      sets: ${{ steps.sets.outputs.sets }}
     steps:
       - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v4
@@ -164,6 +171,34 @@ jobs:
             echo "matrix=$MATRIX"
           } >> "$GITHUB_OUTPUT"
 
+      # One line of cargo args per set: feature-sets when given, otherwise the
+      # single workspace-args set. A default-features set travels as the line
+      # @default, so no step depends on how an output keeps an empty line.
+      - name: resolve feature sets
+        id: sets
+        if: ${{ steps.filter.outputs.rust == 'true' }}
+        shell: bash
+        env:
+          FEATURE_SETS: ${{ inputs.feature-sets }}
+          WORKSPACE_ARGS: ${{ inputs.workspace-args }}
+        run: |
+          set -euo pipefail
+          COUNT=$(jq 'length' <<< "$FEATURE_SETS")
+          if [[ "$COUNT" -eq 0 ]]; then
+            SETS="${WORKSPACE_ARGS:-@default}"
+          elif [[ -n "$WORKSPACE_ARGS" ]]; then
+            echo "::error::set feature-sets or workspace-args, not both"
+            exit 1
+          else
+            SETS=$(jq -r '.[] | if . == "" then "@default" else . end' <<< "$FEATURE_SETS")
+          fi
+          echo "$SETS"
+          {
+            echo "sets<<SETS_EOF"
+            echo "$SETS"
+            echo "SETS_EOF"
+          } >> "$GITHUB_OUTPUT"
+
   fmt:
     name: rustfmt
     needs: prepare
@@ -238,7 +273,19 @@ jobs:
           fi
 
       - name: clippy
-        run: cargo clippy --workspace --all-targets ${{ inputs.workspace-args }} -- -D warnings
+        shell: bash
+        env:
+          SETS: ${{ needs.prepare.outputs.sets }}
+        run: |
+          set -euo pipefail
+          mapfile -t sets <<< "$SETS"
+          for set in "${sets[@]}"; do
+            args=${set#@default}
+            echo "::group::clippy ${args:-default features}"
+            # shellcheck disable=SC2086 # each set is a list of cargo args
+            cargo clippy --workspace --all-targets $args -- -D warnings
+            echo "::endgroup::"
+          done
 
   test:
     name: ${{ (matrix.os == 'macos-latest' || contains(matrix.os, 'macos')) && 'mac' || (matrix.os == 'windows-latest' || contains(matrix.os, 'windows')) && 'win' || 'linux' }}-${{ matrix.toolchain }}
@@ -335,17 +382,67 @@ jobs:
             *) : ;;
           esac
 
+      # Each step runs every feature set before the next step starts, so a
+      # failure names the step and the group names the set.
       - name: check all targets (msrv)
         if: ${{ matrix.role == 'msrv' }}
-        run: cargo check --workspace --all-targets ${{ inputs.workspace-args }}
+        shell: bash
+        env:
+          SETS: ${{ needs.prepare.outputs.sets }}
+        run: |
+          set -euo pipefail
+          mapfile -t sets <<< "$SETS"
+          for set in "${sets[@]}"; do
+            args=${set#@default}
+            echo "::group::check ${args:-default features}"
+            # shellcheck disable=SC2086 # each set is a list of cargo args
+            cargo check --workspace --all-targets $args
+            echo "::endgroup::"
+          done
 
       - name: nextest run
-        run: cargo nextest run --workspace --no-fail-fast ${{ inputs.workspace-args }}
+        shell: bash
+        env:
+          SETS: ${{ needs.prepare.outputs.sets }}
+        run: |
+          set -euo pipefail
+          mapfile -t sets <<< "$SETS"
+          for set in "${sets[@]}"; do
+            args=${set#@default}
+            echo "::group::nextest ${args:-default features}"
+            # shellcheck disable=SC2086 # each set is a list of cargo args
+            cargo nextest run --workspace --no-fail-fast $args
+            echo "::endgroup::"
+          done
 
       - name: nextest run --ignored
         if: ${{ inputs.run-ignored && matrix.role == 'stable' }}
-        run: cargo nextest run --workspace --no-fail-fast --run-ignored ignored-only ${{ inputs.workspace-args }}
+        shell: bash
+        env:
+          SETS: ${{ needs.prepare.outputs.sets }}
+        run: |
+          set -euo pipefail
+          mapfile -t sets <<< "$SETS"
+          for set in "${sets[@]}"; do
+            args=${set#@default}
+            echo "::group::nextest --ignored ${args:-default features}"
+            # shellcheck disable=SC2086 # each set is a list of cargo args
+            cargo nextest run --workspace --no-fail-fast --run-ignored ignored-only $args
+            echo "::endgroup::"
+          done
 
       - name: doctests
         if: ${{ matrix.doctests }}
-        run: cargo test --workspace --doc ${{ inputs.workspace-args }}
+        shell: bash
+        env:
+          SETS: ${{ needs.prepare.outputs.sets }}
+        run: |
+          set -euo pipefail
+          mapfile -t sets <<< "$SETS"
+          for set in "${sets[@]}"; do
+            args=${set#@default}
+            echo "::group::doctests ${args:-default features}"
+            # shellcheck disable=SC2086 # each set is a list of cargo args
+            cargo test --workspace --doc $args
+            echo "::endgroup::"
+          done

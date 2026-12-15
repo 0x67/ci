@@ -61,6 +61,7 @@ jobs:
     # optional:
     # with:
     #   workspace-args: "--all-features"
+    #   feature-sets: '["", "--all-features"]'   # instead of workspace-args
     #   run-ignored: false
     #   extra-toolchains: '["beta"]'
 ```
@@ -99,17 +100,17 @@ Each caller also carries a `release-please-config.json` (release-type `rust`, `c
 
 ## What `rust-ci.yml` runs
 
-For every push and PR:
+For every push and PR that touches Rust files:
 
-1. `resolve-msrv` — parses `channel = "..."` from `rust-toolchain.toml`, builds toolchain matrix.
-2. `fmt` — `cargo fmt --all --check` on ubuntu-latest.
-3. `test` matrix: `{ubuntu, macos, windows} × {msrv, stable, nightly}` = 9 jobs.
-   - `cargo clippy --workspace --all-targets -- -D warnings`
-   - `cargo nextest run --workspace --no-fail-fast`
-   - `cargo test --workspace --doc`
-4. Optional `cargo nextest --run-ignored ignored-only` when `run-ignored: true`.
+1. `prepare`: skips the rest when no Rust-relevant file changed, reads the MSRV from `rust-toolchain.toml`, builds the toolchain matrix and resolves the feature sets.
+2. `rustfmt`: `cargo +nightly fmt --all -- --check` on Linux.
+3. `clippy`: `cargo clippy --workspace --all-targets -- -D warnings` once, on stable Linux.
+4. `test` matrix: one stable cell per `os-matrix` entry (doctests on the first), one MSRV cell on Linux (`cargo check --all-targets` and nextest), and one nightly cell on Linux for push and schedule runs only, which may fail without failing the run. Each cell runs `cargo nextest run --workspace --no-fail-fast`.
+5. Optional `cargo nextest run --run-ignored ignored-only` on the stable cells when `run-ignored: true`.
 
-Caching via `Swatinem/rust-cache@v2`, keyed on os+toolchain. `cargo-nextest` installed via `taiki-e/install-action` — prebuilt binary, no source build.
+`workspace-args` appends one set of cargo args to every command. `feature-sets` takes a JSON array of such sets instead, for example `'["", "--features foo"]'`, where `""` is default features. `clippy` and every test cell then run each set in turn inside the same job, so a second feature set doesn't add a job.
+
+Caching via `Swatinem/rust-cache@v2`, keyed on os and toolchain. `taiki-e/install-action` installs `cargo-nextest` as a prebuilt binary.
 
 ## Bumping MSRV globally (automated)
 
