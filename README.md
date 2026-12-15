@@ -12,7 +12,7 @@ ci/
     workflows/
       rust-ci.yml         # workflow_call: fmt, clippy, cargo nextest, OS × toolchain matrix
       rust-features.yml   # workflow_call: cargo-hack feature powerset, extra commands
-      rust-miri.yml       # workflow_call: caller-selected test slice under Miri
+      rust-miri.yml       # workflow_call: caller-selected test slices under Miri, one job
       rust-fuzz.yml       # workflow_call: cargo-fuzz corpus replay (check) or time-bounded discovery
       rust-audit.yml      # workflow_call: RustSec scan of the committed Cargo.lock
       pr-title.yml        # workflow_call: Conventional Commits PR title lint
