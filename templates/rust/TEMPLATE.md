@@ -70,7 +70,7 @@ Replace it with the module's real API.
 
 | Stage        | Runs                                                                        |
 | ------------ | --------------------------------------------------------------------------- |
-| `pre-commit` | branch-name check, `cargo fmt --check`, `cargo clippy -D warnings`, `lat check` (parallel). With `visibility = PUBLIC`, also `private-adapter-gate`: an `rg` check that no file names the private adapter crate. |
+| `pre-commit` | branch-name check, `cargo fmt --check`, `cargo clippy -D warnings`, `lat check` (parallel). With `visibility = PUBLIC`, also `private-adapter-gate`: an `rg` check that no file names the private adapter crate or the private broker repository. |
 | `commit-msg` | `convco check`: Conventional Commits gate.                                 |
 | `pre-push`   | block direct push to `main`/`master`, then `cargo nextest run --workspace`. |
 
