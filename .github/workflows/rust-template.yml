@@ -95,7 +95,7 @@ jobs:
           if ! cmp -s "$TEMPLATE/justfile" "$out/justfile"; then
             echo "::error::justfile was rendered, not copied"; fail=1
           fi
-          if ! grep -q '^Visibility: PUBLIC\.' "$out/AGENTS.md"; then
+          if ! grep -q '^Visibility: PUBLIC (OSS)\.' "$out/AGENTS.md"; then
             echo "::error::visibility line did not render"; fail=1
           fi
           if ! grep -q '^    private-adapter-gate:$' "$out/lefthook.yml"; then
