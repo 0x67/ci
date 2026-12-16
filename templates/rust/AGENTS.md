@@ -1,6 +1,6 @@
 # Before starting work
 
-Visibility: {{visibility}}. If PUBLIC, this module may not depend on, dev-dep on, or mention the name of any PRIVATE crate.
+{% if visibility == "PUBLIC" %}Visibility: PUBLIC (OSS). Every crate is MIT OR Apache-2.0; no dependency on a private repository.{% else %}Visibility: PRIVATE. May depend on any module, public or private.{% endif %}
 
 - Run `lat locate` to find sections relevant to your task. Read them to understand the design intent before writing code.
 - Run `lat expand` on user prompts to expand any `[[refs]]`: this resolves section names to file locations and provides context.
